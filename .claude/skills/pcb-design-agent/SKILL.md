@@ -140,28 +140,34 @@ Log the result as a pass/fail table in design_state.md.
 ## Phase 4 — Deliverables generation
 
 Produce actual files in /mnt/user-data/outputs, not chat text. Read
-`references/deliverables.md` for templates and exact formats. The standard set:
+`references/deliverables.md` for templates, exact formats, and the markdown-to-PDF conversion
+pipeline. The standard set (prose documents are authored as .md, then delivered as .pdf — see
+"Delivery format" in references/deliverables.md):
 
-1. `architecture.md` — block diagram + design rationale (from Phase 1, finalized)
+1. `architecture.md` → **architecture.pdf** — block diagram + design rationale (from Phase 1, finalized)
 2. `BOM.xlsx` — Ref des, MPN, description, qty, package, key specs, supplier, unit cost,
    stock status, datasheet URL, verified flag. (Read the xlsx skill first if available.)
 3. `power_budget.xlsx` — per-rail current summation, worst case and typical, regulator margins,
    battery-life estimate if applicable.
 4. `netlist/` — skidl Python script that generates the KiCad netlist, plus the generated .net
-   file. Read `references/skidl-guide.md` before writing skidl code; run the script in the
-   container and fix errors until it executes cleanly.
-5. `pin_mapping.md` — MCU pin → peripheral function → net name → connected device, with alternate
-   function numbers, so firmware work can start immediately.
-6. `hardware_design_document.md` — power tree description, per-block design decisions with
-   rationale, protection strategy, known risks and open items.
-7. `layout_guidelines.md` — stackup recommendation, placement order, routing rules specific to
-   THIS design (which pairs are differential, which nets are noisy, keepouts, thermal), DRC
-   settings for the chosen fab.
-8. `bringup_checklist.md` — ordered power-on procedure: visual inspection, resistance checks
-   before power, rail-by-rail verification with expected voltages, smoke-test current limits,
-   then peripheral-by-peripheral tests.
+   file, plus a README → **README.pdf**. Read `references/skidl-guide.md` before writing skidl
+   code; run the script in the container and fix errors until it executes cleanly.
+5. `pin_mapping.md` → **pin_mapping.pdf** — MCU pin → peripheral function → net name → connected
+   device, with alternate function numbers, so firmware work can start immediately.
+6. `hardware_design_document.md` → **hardware_design_document.pdf** — power tree description,
+   per-block design decisions with rationale, protection strategy, known risks and open items.
+7. `layout_guidelines.md` → **layout_guidelines.pdf** — stackup recommendation, placement order,
+   routing rules specific to THIS design (which pairs are differential, which nets are noisy,
+   keepouts, thermal), DRC settings for the chosen fab.
+8. `bringup_checklist.md` → **bringup_checklist.pdf** — ordered power-on procedure: visual
+   inspection, resistance checks before power, rail-by-rail verification with expected voltages,
+   smoke-test current limits, then peripheral-by-peripheral tests.
 
 Not every project needs all eight; confirm the wanted set with the user at the start of Phase 4.
+Deliver the rendered .pdf (keep the .md alongside as the editable source) — users shouldn't have
+to open a markdown viewer to read a design document. If PDF rendering is unavailable in a given
+container (e.g. `pip install markdown weasyprint` fails with no network), fall back to the raw
+.md and say so plainly.
 
 ## Phase 4b — Automated layout and Gerbers (optional, when requested and feasible)
 

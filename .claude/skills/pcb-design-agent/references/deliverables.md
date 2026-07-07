@@ -3,7 +3,50 @@
 All files go to /mnt/user-data/outputs. Use the xlsx skill (if present) before creating any
 spreadsheet.
 
-## 1. architecture.md
+## Delivery format: PDF for every prose document
+Every markdown-authored deliverable (architecture, HDD, pin mapping, layout guidelines, bring-up
+checklist, netlist README) is written as .md first, then **rendered to PDF and delivered as the
+.pdf** — markdown is the authoring format, not the delivery format. Users open these in whatever
+they have, not necessarily a markdown viewer; PDF also fixes pagination, headings, and table
+layout for print/review.
+
+Conversion pipeline (verified working, no KiCad/network dependency):
+```bash
+pip install markdown weasyprint --quiet
+```
+```python
+import markdown
+from weasyprint import HTML, CSS
+
+CSS_STYLE = """
+@page { size: A4; margin: 18mm 16mm; @bottom-right { content: counter(page) " / " counter(pages); font-size: 8pt; color: #666; } }
+body { font-family: 'DejaVu Sans', Arial, sans-serif; font-size: 10.5pt; line-height: 1.45; }
+h1 { font-size: 19pt; border-bottom: 2px solid #2b3a55; padding-bottom: 6px; }
+h2 { font-size: 14pt; margin-top: 22px; border-bottom: 1px solid #ccc; padding-bottom: 3px; }
+table { border-collapse: collapse; width: 100%; margin: 10px 0 16px 0; font-size: 9pt; }
+th, td { border: 1px solid #999; padding: 4px 6px; vertical-align: top; }
+th { background: #e8ecf3; }
+code { background: #f0f0f0; padding: 1px 4px; border-radius: 3px; }
+pre { background: #f5f5f5; border: 1px solid #ddd; border-radius: 4px; padding: 8px; font-size: 8.5pt; }
+"""
+
+def md_to_pdf(md_path, pdf_path, title):
+    with open(md_path, encoding="utf-8") as f:
+        html_body = markdown.markdown(f.read(), extensions=["tables", "fenced_code", "sane_lists"])
+    html = f"<html><head><meta charset='utf-8'><title>{title}</title></head><body>{html_body}</body></html>"
+    HTML(string=html, base_url=".").write_pdf(pdf_path, stylesheets=[CSS(string=CSS_STYLE)])
+```
+Run this over each .md deliverable after writing it, and deliver the **.pdf** to the user via the
+file-presentation tool (keep the .md alongside it in /mnt/user-data/outputs too — it's the
+maintainable source if the user wants to edit and re-render). BOM and power_budget stay .xlsx
+(they're spreadsheets, not prose). The netlist stays .py + .net (code/data, not prose) but its
+README.md gets the same PDF treatment as everything else in this section.
+
+If `pip install markdown weasyprint` fails in a given container (no network, sandboxed), fall back
+to delivering the raw .md and say so plainly — do not silently skip the PDF step without telling
+the user why.
+
+## 1. architecture.md → architecture.pdf
 Sections: Purpose (2-3 sentences), System block diagram (Mermaid, power tree left, signal chain
 right), Rail summary table (rail, voltage, source, loads, worst-case current), Key architectural
 decisions (each: decision, alternatives considered, why).
@@ -24,21 +67,22 @@ temperature and aging (use 70-80% of nameplate), computed runtime.
 
 ## 4. netlist deliverable
 Directory with: board.py (skidl source, block-organized, datasheet-cited pin comments),
-board.net (generated, ERC-clean), README.md (how to import into KiCad, KiCad version notes).
+board.net (generated, ERC-clean), README.md → README.pdf (how to import into KiCad, KiCad
+version notes).
 
-## 5. pin_mapping.md
+## 5. pin_mapping.md → pin_mapping.pdf
 Table: MCU Pin # | Pin name | Alternate function used (AFx) | Net name | Connects to | Direction |
 Notes (pull-up value, level, 5V-tolerant?). Plus: boot pin strapping table, debug connector
 pinout, and a "reserved for future" list of free pins.
 
-## 6. hardware_design_document.md
+## 6. hardware_design_document.md → hardware_design_document.pdf
 Sections: Overview and requirements (from design_state.md, locked version); Power architecture
 (per rail: topology choice rationale, part, margins); Per-block design description (what, why
 this part, key datasheet constraints honored); Protection strategy; Compliance considerations;
 Known risks and open items (every UNVERIFIED spec, every supply risk, every deferred decision);
 Revision log.
 
-## 7. layout_guidelines.md
+## 7. layout_guidelines.md → layout_guidelines.pdf
 Specific to THIS design, not generic advice:
 - Recommended stackup (layer count, which layer is GND, impedance targets if any with computed
   trace widths for that stackup)
@@ -50,7 +94,7 @@ Specific to THIS design, not generic advice:
 - Thermal: copper pour requirements under power parts, via stitching counts
 - Fab DRC settings to load (from references/fab-rules.md for chosen fab)
 
-## 8. bringup_checklist.md
+## 8. bringup_checklist.md → bringup_checklist.pdf
 Ordered, checkbox format:
 1. Visual inspection (solder bridges, orientation of polarized parts, IC pin-1 marks)
 2. Pre-power resistance: each rail to GND (record expected range — dead short = stop)
@@ -63,6 +107,8 @@ Ordered, checkbox format:
 Each step: what to measure, where, expected value, what a failure implies.
 
 ## Presentation
-At the end of Phase 4, present all files via the file-presentation tool in one call, netlist or
-HDD first, with a 3-4 sentence summary of what was delivered and what remains open. Do not paste
-file contents into chat.
+At the end of Phase 4, render every prose .md to .pdf (see "Delivery format" above), then present
+all files via the file-presentation tool in one call — deliver the .pdf for prose documents (not
+the raw .md), BOM.xlsx/power_budget.xlsx as-is, and the netlist directory (board.py + board.net +
+README.pdf) — netlist or HDD first, with a 3-4 sentence summary of what was delivered and what
+remains open. Do not paste file contents into chat.
