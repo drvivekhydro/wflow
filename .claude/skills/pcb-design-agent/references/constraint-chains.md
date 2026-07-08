@@ -51,6 +51,74 @@ ADC requirements (resolution, sample rate, input impedance) → reference (inter
 Vref, precision) → anti-alias filter → PCB implications (guard rings, separate AGND strategy,
 Kelvin connections for current sense)
 
+## Bus and decoupling chain (every IC, walked EXPLICITLY, not incidentally)
+Every IC added to a design needs its own accounting on two fronts that are easy to handle for the
+first few ICs and then silently stop being checked as more get added in later passes:
+- **Decoupling**: every power pin of every IC — not just the MCU and the "obvious" high-current
+  parts — gets local decoupling capacitance per its datasheet (100nF is a safe generic default
+  for small logic/analog ICs absent a specific recommendation). When auditing, build the check as
+  "list every IC in the netlist, confirm each has ≥1 decoupling cap," not "does the design have
+  decoupling caps" — the latter is true as soon as the MCU has some, and stays true-sounding even
+  after five more ICs get added later with none.
+- **Shared bus participation**: if an IC goes on I2C/SPI/other shared bus, re-confirm the bus's
+  own requirements are still met (I2C pull-ups sized correctly for the new total bus capacitance;
+  SPI CS lines idle in the right state) — a bus that was correctly set up for its first device
+  does not automatically stay correct as devices are added.
+Do this as a named, explicit pass over the FULL current part list, run again after every batch of
+new components — not only immediately after adding the part that needed it. In one build, a fuel
+gauge and an EEPROM were both added in a single follow-up pass and both shipped with zero
+decoupling, immediately after the SAME class of gap had already been found and fixed once for a
+charger IC and two regulators earlier in the same session — the earlier fix did not generalize
+into "check every future IC too" without this being a named, repeatable step.
+
+## Reliability chain (any always-on / field-deployed / infrequently-serviced design)
+"Robust" as a stated priority implies specific, checkable circuit decisions, not just component
+temperature ratings:
+- **Watchdog**: an independent watchdog (own clock source, not derived from the main system clock
+  that might itself be the thing that hung) that gets kicked only after a confirmed-successful
+  completion of the design's core duty cycle (e.g. "logged and stored one reading"), not
+  unconditionally once per main loop — an unconditional kick defeats the watchdog's ability to
+  catch a hang inside the very routine it's meant to protect.
+- **Brown-out reset**: configure the MCU's brown-out threshold so a sagging supply forces a clean
+  reset instead of running in an undefined low-voltage state that can corrupt in-progress writes
+  (flash, external storage).
+- **Persistent last-known-good timestamp**: if the MCU has backup registers/domain that survive a
+  power interruption (often paired with a small backup cell), record a timestamp on every
+  successful duty-cycle completion. On boot, compare against current time — a gap larger than the
+  expected cycle interval means the unit was down or stalled longer than the watchdog alone
+  would explain (e.g. a brownout that outlasted several watchdog windows), and this is what turns
+  "silently missed a scheduled action" into a detectable, reportable event.
+- **Peripheral-specific recovery**: for any peripheral capable of hanging independently of the MCU
+  (a cellular/wireless module especially), use its own power-control pins (power key, hardware
+  reset, status sense) to recover just that peripheral without forcing a full MCU reset that would
+  interrupt whatever else is in progress.
+- **Physical status indication**: at minimum a heartbeat LED (toggles on successful cycle
+  completion) and a fault LED (lit on detected stall/error) — the cheapest possible field
+  diagnostic, letting a technician assess a deployed unit's state without a laptop or probe.
+Document this as its own explicit section in the HDD (see deliverables.md) — it needs its own
+sourced rationale (watchdog window length choice, threshold values), not a single line saying
+"has a watchdog."
+
+## Firmware-loading chain (every design with an MCU, and separately for every module with its own
+## firmware, e.g. a cellular modem)
+Two independent questions, answered separately for the MCU and for any module that runs its own
+firmware:
+- **MCU**: primary path is the debug connector (SWD/JTAG). Always also provide a secondary,
+  debug-probe-independent path — for parts with a UART ROM bootloader, this means the boot-mode
+  strap pin (e.g. BOOT0) wired with a default-safe pull (boots to user flash) plus a jumper or
+  test point to force the alternate boot mode, so a bricked or SWD-inaccessible unit is still
+  field-recoverable via nothing more than a USB-serial adapter.
+- **Any module with its own firmware** (cellular modems particularly): the module's own official
+  flashing tool typically talks over USB — if the design doesn't already expose a USB connector
+  for another reason, decide explicitly whether to add one dedicated to that module, and check
+  whether the MCU's own USB peripheral (if any) shares pins with something already committed
+  elsewhere in the design (e.g. a UART peripheral's flow-control pins) before deciding whether the
+  MCU also needs USB — conflicting pin claims are a real, easy-to-miss failure mode when a
+  peripheral's pins get assigned by whichever function was designed first. Also check whether the
+  module supports firmware delivery over its own communication link (delta OTA over cellular, for
+  instance) as the field-update path once deployed, separate from the bench/production USB path.
+Document both as their own subsection in the HDD.
+
 ## Protection chain (every design)
 Every external connector → ESD protection (TVS diode array rated below IC damage threshold,
 above signal level) → USB/CAN/RS485/Ethernet each have standard protection parts.

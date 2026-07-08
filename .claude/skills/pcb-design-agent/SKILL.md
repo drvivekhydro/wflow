@@ -126,7 +126,8 @@ Read `references/constraint-chains.md` for the standard propagation chains (powe
 analog, protection) before starting this phase.
 Read `references/component-selection.md` for per-category selection criteria and common traps.
 
-## Phase 3 — Verification loop (run after Phase 2 and after ANY part swap)
+## Phase 3 — Verification loop (run after Phase 2, after ANY part swap, AND after any later
+## follow-up addition to an already-delivered design — see the note at the end of this phase)
 
 Walk the entire constraint ledger top to bottom. For each constraint, confirm the currently
 selected part still satisfies it, citing the datasheet value. Specifically re-check:
@@ -135,7 +136,31 @@ selected part still satisfies it, citing the datasheet value. Specifically re-ch
 - Voltage domain consistency: every IC's IO voltage vs what's connected to it; flag level shifts.
 - Temperature: every part's rated range vs environment requirement.
 - Fab compatibility: every package vs assembly capability (no BGA on hand-assembly, etc.).
+- **Every IC has decoupling** — walk the full current part list by name, not by impression (see
+  constraint-chains.md's Bus and decoupling chain).
+- **Every shared bus (I2C above all) has correctly-sized pull-ups**, and every open-drain
+  status/interrupt pin from a module has a pull (constraint-chains.md's Bus chain,
+  protection-topologies.md's Shared buses section).
+- **Every field-removable/user-accessible connector has ESD protection AND its own power pin
+  decoupled** — enumerate every such connector by name, don't infer coverage from having done one
+  of them (protection-topologies.md).
+- **Every protection topology in protection-topologies.md that applies to this design is actually
+  present in the netlist**, not just documented as a pattern to follow — cross-check circuit by
+  circuit (e.g. a reverse-polarity FET's gate needs BOTH a bias resistor AND a Vgs clamp when the
+  source range is wide; confirm the actual netlist has both, don't assume documenting the pattern
+  once means it was applied every time it's relevant).
+- **Reliability and firmware-loading chains** (constraint-chains.md) if the design is always-on,
+  field-deployed, or includes an MCU + any module with its own firmware.
+
 Log the result as a pass/fail table in design_state.md.
+
+**Re-run this full checklist after every later addition, not just at the initial Phase 3.** New
+components added in a follow-up pass (e.g. answering "what else are we missing") are exactly the
+ones most likely to skip decoupling/bus/protection checks, because the instinct is to verify only
+the thing just added rather than re-walking the whole checklist. When a user explicitly asks for a
+fresh full-circuit verification ("check the whole thing again," "any errors or vulnerabilities"),
+treat it as this entire Phase 3 checklist re-run against every part in the current netlist, not a
+review of only the most recent changes.
 
 ## Phase 4 — Deliverables generation
 
@@ -146,16 +171,36 @@ pipeline. The standard set (prose documents are authored as .md, then delivered 
 
 1. `architecture.md` → **architecture.pdf** — block diagram + design rationale (from Phase 1, finalized)
 2. `BOM.xlsx` — Ref des, MPN, description, qty, package, key specs, supplier, unit cost,
-   stock status, datasheet URL, verified flag. (Read the xlsx skill first if available.)
+   stock status, datasheet URL, verified flag. (Read the xlsx skill first if available.) **Fill
+   unit cost and ext cost with rough market-rate estimates** (flagged clearly as estimates, not a
+   live quote) rather than leaving them blank — a BOM with every cost column empty doesn't answer
+   the question a user asking about cost actually has. Add a "Cost Summary" sheet: total component
+   cost/unit, plus a rough PCB fab + SMT assembly estimate at a couple of quantity tiers (the
+   chosen fab's pricing class from Phase 0), with an explicit caveat for any part unlikely to be
+   in that fab's standard parts library (modules, less-common ICs) needing consignment or
+   hand-soldering — this is easy to miss in a rough assembly estimate.
 3. `power_budget.xlsx` — per-rail current summation, worst case and typical, regulator margins,
-   battery-life estimate if applicable.
+   battery-life estimate if applicable. Include an explicit **always-on quiescent floor** line
+   (MCU deepest sleep + every always-powered IC's own quiescent draw, before any active/duty-cycled
+   load) — for a design duty-cycled to mostly-sleep, this floor is often the real long-runtime
+   driver and is easy to leave implicit inside a single "average current" estimate instead of
+   calling it out on its own line.
 4. `netlist/` — skidl Python script that generates the KiCad netlist, plus the generated .net
    file, plus a README → **README.pdf**. Read `references/skidl-guide.md` before writing skidl
-   code; run the script in the container and fix errors until it executes cleanly.
+   code; run the script in the container and fix errors until it executes cleanly. If a visual
+   schematic is wanted and skidl's own `.kicad_sch` output can't be opened by the container's
+   KiCad (common — see skidl-guide.md), read `references/schematic-rendering.md` and produce a
+   from-scratch rendered PDF instead; deliver it as a multi-page PDF (routed sheet + trace-free
+   pin-reference sheet + paginated pin connection table) per that file's standard pattern.
 5. `pin_mapping.md` → **pin_mapping.pdf** — MCU pin → peripheral function → net name → connected
    device, with alternate function numbers, so firmware work can start immediately.
 6. `hardware_design_document.md` → **hardware_design_document.pdf** — power tree description,
    per-block design decisions with rationale, protection strategy, known risks and open items.
+   For any always-on/field-deployed design or one with an MCU + a module running its own firmware,
+   include dedicated **Reliability strategy** and **Firmware-loading** subsections (see
+   constraint-chains.md's Reliability chain and Firmware-loading chain) — not folded into general
+   prose, since these need their own sourced rationale (watchdog window choice, which pins carry
+   which recovery function) that a reader will want to find without re-deriving it.
 7. `layout_guidelines.md` → **layout_guidelines.pdf** — stackup recommendation, placement order,
    routing rules specific to THIS design (which pairs are differential, which nets are noisy,
    keepouts, thermal), DRC settings for the chosen fab.
@@ -206,7 +251,11 @@ When the user uploads their routed KiCad project or Gerbers:
 - `references/constraint-chains.md` — standard constraint propagation chains; READ before Phase 2
 - `references/component-selection.md` — per-category selection criteria and traps; READ before Phase 2
 - `references/skidl-guide.md` — netlist generation with skidl; READ before writing any skidl
+- `references/schematic-rendering.md` — from-scratch routed-schematic PDF renderer for when
+  skidl's own `.kicad_sch` can't be opened locally; READ when a visual schematic is wanted and
+  that mismatch occurs
 - `references/deliverables.md` — templates for each deliverable; READ before Phase 4
 - `references/fab-rules.md` — JLCPCB/PCBWay/OSHPark design rules and part-library notes
-- `references/protection-topologies.md` — ESD/TVS/reverse-polarity/EMI standard circuits
+- `references/protection-topologies.md` — ESD/TVS/reverse-polarity/EMI standard circuits, plus
+  shared-bus pull-up and field-exposed-connector rules
 - `references/layout-and-gerber.md` — automated placement, routing, DRC, and Gerber export pipeline; READ before Phase 4b

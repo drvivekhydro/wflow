@@ -55,13 +55,28 @@ decisions (each: decision, alternatives considered, why).
 Columns: Item#, RefDes, Qty, MPN, Manufacturer, Description, Value, Package/Footprint,
 Key specs (the constraint-relevant ones), Supplier, Supplier PN, Stock qty (date checked),
 Unit cost @ qty, Ext cost, Datasheet URL, Verified (Y/N/memory), Notes.
+**Fill Unit cost and Ext cost with rough market-rate estimates** (~100pc distributor-class
+pricing is a reasonable default tier absent a stated volume) rather than leaving them blank —
+mark every estimate as such (it is not a live quote) but don't skip the column just because an
+exact number isn't available; a BOM that never answers "roughly what does this cost" is
+incomplete for most users asking for one. Sum to a per-unit total.
 Second sheet: cost rollup by block + total, and supply-risk flags.
+Third sheet ("Cost Summary"): total component cost/unit, plus a rough PCB fab + SMT assembly
+estimate at 2-3 quantity tiers (matched to the fab/assembly choice from Phase 0) — bare PCB cost,
+assembly setup/stencil fee (one-time, amortized), per-board placement cost. Explicitly flag any
+BOM line unlikely to be in that fab's own basic/extended parts library (modules, less-common
+analog/power ICs) as needing consignment or hand-soldering — this changes both cost and lead time
+and is easy to omit from a rough per-board assembly number that assumes full turnkey.
 Every "Verified=N" row must appear in the HDD open-items list.
 
 ## 3. power_budget.xlsx
 One sheet per rail: each load, typical mA, worst-case mA, duty cycle, source datasheet ref.
 Summary sheet: rail totals, regulator rating, margin %, regulator dissipation and junction temp
-estimate (P × θJA + Tamb_max), pass/fail vs 125°C (or part limit).
+estimate (P × θJA + Tamb_max), pass/fail vs 125°C (or part limit). Include an explicit
+**always-on quiescent floor** line (deepest MCU sleep current + every always-powered IC's own
+quiescent draw, summed, before any duty-cycled active load) — for a design that's mostly asleep,
+this floor is frequently the actual long-runtime driver and deserves its own line rather than
+being folded invisibly into a single blended "average current" figure.
 Battery designs: sleep/active current profile, duty assumptions, battery capacity derated for
 temperature and aging (use 70-80% of nameplate), computed runtime.
 
@@ -78,9 +93,15 @@ pinout, and a "reserved for future" list of free pins.
 ## 6. hardware_design_document.md → hardware_design_document.pdf
 Sections: Overview and requirements (from design_state.md, locked version); Power architecture
 (per rail: topology choice rationale, part, margins); Per-block design description (what, why
-this part, key datasheet constraints honored); Protection strategy; Compliance considerations;
-Known risks and open items (every UNVERIFIED spec, every supply risk, every deferred decision);
-Revision log.
+this part, key datasheet constraints honored); Protection strategy; **Reliability strategy**
+(watchdog window and kick condition, brown-out threshold, persistent-timestamp/gap-detection
+mechanism if backup power exists, per-peripheral recovery paths — required for any always-on or
+field-deployed design, see constraint-chains.md's Reliability chain); **Firmware-loading
+procedures** (MCU: primary + secondary path; any module with its own firmware: its official
+flashing path plus any field/OTA update path — required whenever the design has an MCU alongside
+a module that runs separate firmware, see constraint-chains.md's Firmware-loading chain);
+Compliance considerations; Known risks and open items (every UNVERIFIED spec, every supply risk,
+every deferred decision); Revision log.
 
 ## 7. layout_guidelines.md → layout_guidelines.pdf
 Specific to THIS design, not generic advice:
