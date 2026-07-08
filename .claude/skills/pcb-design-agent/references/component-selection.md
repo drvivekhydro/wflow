@@ -49,7 +49,16 @@ shipping < ~50k units/yr.
 ## MOSFETs
 Extract: Vds ≥ 2× rail, Vgs(th) vs available drive voltage (logic-level FET if driven from 3.3V
 GPIO), Rds(on) AT the actual Vgs used (not the headline 10V number), gate charge if switching
-fast, package thermal.
+fast, package thermal. **Vgs(max) drives any gate-clamp zener sizing** — if a gate protection
+zener/clamp was originally sized against a generic assumption (e.g. "~20V Vgs(max) is typical"),
+re-check it against the ACTUALLY chosen real part's datasheet once an MPN is picked; a real
+low-voltage-gate small-signal FET can have a materially lower Vgs(max) (e.g. ±12V) than the generic
+figure the clamp was sized for, and a clamp that's too loose defeats its own purpose. When a
+generic library symbol's pin-order convention is used for a real part (e.g. skidl's `Q_PMOS_GSD`
+assuming Gate/Source/Drain in that physical order), confirm the real chosen part's actual pinout
+matches that convention before finalizing — do not assume a generic symbol's ordering is correct
+for the specific MPN without checking, even if it happens to match (verify, don't infer from the
+symbol name alone).
 
 ## Protection parts
 TVS: standoff voltage ≥ signal max, clamp voltage < protected IC absolute max, per-line

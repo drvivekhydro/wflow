@@ -67,6 +67,21 @@ Modules (cellular, GNSS) and many analog/power ICs have no KiCad library symbol.
   count). Never assign a pin number to a net from memory alone when a real pinout source exists
   or could plausibly be requested from the user — ask for the datasheet/photo instead of guessing.
 
+## If direct datasheet fetch is blocked, try search separately before giving up
+Some containers allow a hosted web-search tool (returns summarized/quoted results) while blocking
+raw `web_fetch`/`curl` to arbitrary manufacturer domains via an outbound proxy allowlist — these
+are genuinely different mechanisms with different network paths, so a failed fetch does NOT mean
+search will also fail. Test both explicitly before telling the user "no internet access is
+available" — a search-only path is usually enough to confirm real MPNs, pin tables, and electrical
+specs (manufacturer part numbers, package types, VGS/VDS ratings, I2C addresses), even when the
+PDF itself can't be pulled directly. This has repeatedly turned "I'm guessing from memory" into a
+genuinely sourced, verified answer within the same session. Still mark anything search can't
+confirm as `[UNVERIFIED - from memory, confirm against datasheet]` rather than treating a search
+summary as equivalent to reading the primary source when precision matters (e.g. exact pin numbers
+for a custom symbol) — prefer a user-uploaded datasheet PDF or photo over a search summary whenever
+one is available, and read ALL of it (including later sections like ordering/options tables) before
+concluding a spec is ambiguous or unresolved.
+
 ## Basic pattern
 ```python
 from skidl import *

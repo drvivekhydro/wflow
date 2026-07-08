@@ -71,6 +71,38 @@ decoupling, immediately after the SAME class of gap had already been found and f
 charger IC and two regulators earlier in the same session — the earlier fix did not generalize
 into "check every future IC too" without this being a named, repeatable step.
 
+## Inter-chip connection / crossing chain (run once every part's OWN pin table is verified)
+Verifying each part's pin table against its real datasheet (see skidl-guide.md) only proves that
+part's own pin assignments are individually correct — it does NOT prove two verified parts are
+wired to each other correctly. A UART, I2C bus, or control-line pair between two independently
+correct parts can still be miswired at the joint (TX-to-TX instead of TX-to-RX, SCL-to-SDA instead
+of SCL-to-SCL). Run this as its own explicit pass, separate from and after the per-part pin audit:
+- For every cross-chip link (UART, SPI, I2C, control/handshake lines like PWRKEY/RESET/STATUS),
+  look up BOTH endpoints' pin FUNCTIONS from their already-confirmed real pin tables and confirm
+  the electrical roles actually match — a TX must land on the peer's RX (not its TX); a bus clock
+  must land on the peer's clock pin (not its data pin); a "drive" GPIO must land on the peer's
+  "sense" input, not another drive output.
+- **Net naming is not proof of correct wiring, in either direction.** A net named
+  `MCU_TX_MODEM_RX` can still carry the wrong signal if it was actually wired backwards, and
+  conversely a net can be wired perfectly correctly while its name reads as backwards or confusing
+  (this has happened: functionally-correct TX/RX crossing, but the net names for a UART link were
+  inconsistent with the naming convention used elsewhere in the same design). Audit the actual
+  pin-to-pin connection from the netlist data, never the net's name alone — flag a misleading-but-
+  correct name as a documentation issue distinct from a wiring bug, so the user can tell the two
+  apart in the report.
+- **skidl auto-names nets you never explicitly created.** Any `partA['PIN'] += partB['PIN']`
+  connection made without first assigning to a `Net('NAME')` variable gets an auto-generated
+  `N$n` name in the netlist — common for point-to-point links like a SIM connector to a modem's
+  USIM pins. When auditing "does net X connect the right things," first confirm X is actually the
+  net's real name in the current netlist (it can silently stop existing after a refactor, or never
+  have existed under that name at all) — if a direct name lookup returns nothing, trace outward
+  from one endpoint's already-confirmed pin instead (e.g. list every net touching the connector's
+  ref designator) rather than assuming the link is missing.
+- Do this for every cross-chip link in the design, not just the ones that look complicated —
+  simple direct links (a fixed I2C address pin tied to GND, a shield pin tied to GND) are cheap to
+  confirm and are exactly the kind of connection that silently no-ops (rather than erroring) when
+  wrong.
+
 ## Reliability chain (any always-on / field-deployed / infrequently-serviced design)
 "Robust" as a stated priority implies specific, checkable circuit decisions, not just component
 temperature ratings:

@@ -100,6 +100,16 @@ width still look wide in a render, check this first.
   which reads as a wiring error even when it isn't.
 - **Individual ground symbols** (3-bar), one per GND pin, not a single shared bus bar — matches
   what engineers expect from a professional sheet.
+- **Pin destination labels** (when the user wants to see, at a glance, where each pin actually
+  goes without cross-referencing the connection table): draw each pin's own function name as
+  usual, plus a second small label (different color/style, e.g. blue italic "→ NETNAME") showing
+  the net it connects to, skipped when the two would be identical or the pin has no net. Build
+  this from a reverse lookup dict (`(ref, pin) -> netname`) constructed from the same `nets` dict
+  used everywhere else — never a second hand-maintained mapping. Two-line pin labels need
+  measurably more vertical room per pin than single-line ones: widen the pin pitch constant
+  (roughly 1.5-1.8×) before adding this feature, or busy parts (a 40+ pin MCU) will render with
+  overlapping label text that's easy to miss in a full-sheet screenshot and only obvious in a
+  zoomed crop of the busiest part.
 - **Bordered sheet with a title block**: grid reference zones (numbered columns, lettered rows)
   along the border, and a title block (title, sheet size, drawing number, revision, date, sheet
   N of M, source file) in the bottom-right corner — standard drafting practice, and the "sheet N
@@ -135,7 +145,24 @@ non-trivial addition to an existing design, not just occasionally. After any boa
 2. Diff the new part list against the renderer's hand-placed `parts{}` dict by MEANING (what each
    part physically is), not by refdes string match — a `D3` in the old render might be a
    completely different physical part than the new `D3`. Rename/re-key methodically rather than
-   assuming refdes stability.
+   assuming refdes stability. At more than a handful of parts, do this with an automated
+   **signature match** rather than by eye: build a signature per part as
+   `(value, sorted(tuple(connected net names)))` from the freshly extracted netlist data, compute
+   the same signature for each entry in the renderer's old `parts{}` dict, and match old-ref →
+   new-ref wherever exactly one candidate shares a signature (flag ties or non-matches for manual
+   resolution — usually a part whose neighboring nets also changed in the same edit). This scales
+   cleanly across repeated growth rounds (confirmed working at 100+ parts across two separate
+   growth passes in one design) where hand-tracking every shifted refdes is not tractable.
+   Apply the rename as a two-pass text substitution (old-ref → unique temporary token → new-ref)
+   so that overlapping rename pairs (e.g. old `C5`→new `C9` and old `C9`→new `C12` in the same
+   batch) don't clobber each other by a naive single-pass find-replace.
+   **Check your rename regex actually covers every call site that embeds a ref**, not just the
+   obvious `Part('X', ref='...')` / `parts['X']` forms — a helper function that wraps part
+   creation (e.g. a `vcap(ref, ...)` or `vres(ref, ...)` convenience wrapper) passes the ref as
+   a plain positional argument that a pattern tuned for the direct forms will silently skip,
+   leaving stale refs in exactly the parts that use the helper. Verify with a pass that lists every
+   ref string appearing anywhere in the renderer script and confirms each also appears as a dict
+   key (or vice versa) — 0 mismatches, not "looks right on a skim" — before trusting the rename.
 3. Re-run and visually re-audit: take a full-sheet screenshot AND targeted high-DPI crops of any
    area touched by the diff (see the layout bug note above — full-sheet screenshots at normal
    resolution can hide box overlaps that are only visible zoomed in). Do this even when the script

@@ -69,6 +69,19 @@ analog/power ICs) as needing consignment or hand-soldering — this changes both
 and is easy to omit from a rough per-board assembly number that assumes full turnkey.
 Every "Verified=N" row must appear in the HDD open-items list.
 
+**Refdes drift across incremental edits — rebuild, don't spot-fix.** A BOM edited incrementally
+across many separate follow-up passes (each adding/removing a few parts) accumulates stale refdes
+labels and duplicates, because skidl reassigns refdes in file-declaration order and inserting a
+part mid-file shifts everything after it (see schematic-rendering.md's re-sync section). The
+symptom is a whack-a-mole pattern: fixing one spotted mismatch (e.g. a row still labeled "C39" for
+what the netlist now calls "C40") reveals more elsewhere, because the same drift affected every row
+after the earliest insertion point. Once this pattern appears, stop spot-fixing and rebuild the
+whole BOM sheet from the current netlist ground truth using the same net-signature matching
+technique as the schematic renderer (match by value + connected-net-name signature, not by
+carrying forward old refdes strings), then verify programmatically — 0 duplicate refdes, 0 parts
+in the netlist missing from the BOM, 0 BOM rows referencing a refdes no longer in the netlist
+(besides genuinely BOM-only lines like a mounting hardware line item) — before delivering.
+
 ## 3. power_budget.xlsx
 One sheet per rail: each load, typical mA, worst-case mA, duty cycle, source datasheet ref.
 Summary sheet: rail totals, regulator rating, margin %, regulator dissipation and junction temp

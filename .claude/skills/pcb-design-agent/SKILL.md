@@ -151,6 +151,12 @@ selected part still satisfies it, citing the datasheet value. Specifically re-ch
   once means it was applied every time it's relevant).
 - **Reliability and firmware-loading chains** (constraint-chains.md) if the design is always-on,
   field-deployed, or includes an MCU + any module with its own firmware.
+- **Inter-chip connection correctness** (constraint-chains.md's Inter-chip connection/crossing
+  chain) — once every part's OWN pin table is individually verified against its real datasheet,
+  separately audit every cross-chip link (UART, SPI, I2C, control/handshake lines) for correct
+  electrical crossing (TX→RX not TX→TX, clock→clock not clock→data), tracing actual netlist
+  connections rather than trusting net names, which can be misleading in either direction even
+  when the underlying wiring is correct.
 
 Log the result as a pass/fail table in design_state.md.
 
